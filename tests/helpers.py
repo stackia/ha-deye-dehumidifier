@@ -55,6 +55,7 @@ class FakeDeyeDevice:
 
     def __init__(self, info: DeyeApiResponseDeviceInfo) -> None:
         """Create a device wrapper from a device-list entry."""
+        self.client = MagicMock()
         self.info = info
         self.device_id = info["device_id"]
         self.name = info["device_name"]
