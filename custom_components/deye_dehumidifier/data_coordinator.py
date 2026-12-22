@@ -1,7 +1,9 @@
 """Data update coordinator for Deye dehumidifier devices."""
 
+import asyncio
 from datetime import datetime, timedelta
 import logging
+from time import monotonic
 from typing import NamedTuple, override
 
 from libdeye.client import DeyeClient, DeyeDevice
@@ -16,7 +18,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import DEVICE_LIST_UPDATE_INTERVAL, DOMAIN, is_dehumidifier_product_type
@@ -26,6 +28,8 @@ _LOGGER = logging.getLogger(__name__)
 
 _HTTP_TOO_MANY_REQUESTS = 429
 _DEFAULT_RATE_LIMIT_RETRY_AFTER = 60.0
+_AVAILABILITY_RECHECK_INTERVAL = 60.0
+_AVAILABILITY_RECHECK_TIMEOUT = 10.0
 
 
 def _retry_after_from_exception(err: BaseException) -> float | None:
@@ -82,6 +86,9 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
         self.state_update_muted: CALLBACK_TYPE | None = None
         self._unsubscribers: list[CALLBACK_TYPE] = []
         self._unavailable_logged = False
+        self._availability_revision = 0
+        self._next_availability_recheck = 0.0
+        self._stopped = False
 
     @override
     async def _async_setup(self) -> None:
@@ -101,12 +108,24 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
                 on_availability=self.update_device_availability,
             )
         )
+        # MQTT pushes reset DataUpdateCoordinator's ordinary polling timer.
+        # Check offline devices independently so a stream of cached state
+        # messages cannot postpone the online-status reconciliation forever.
+        self._unsubscribers.append(
+            async_track_time_interval(
+                self.hass,
+                self._async_check_offline_device,
+                timedelta(seconds=_AVAILABILITY_RECHECK_INTERVAL),
+            )
+        )
         if self.config_entry is not None:
             self.config_entry.async_on_unload(self.unsubscribe)
 
     @callback
     def unsubscribe(self) -> None:
         """Remove MQTT subscriptions so callbacks do not leak after unload."""
+        self._stopped = True
+        self._availability_revision += 1
         while self._unsubscribers:
             self._unsubscribers.pop()()
         if self.state_update_muted:
@@ -144,6 +163,9 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
 
     def update_device_availability(self, available: bool) -> None:
         """Will be called when received device availability change."""
+        self._availability_revision += 1
+        self.device.available = available
+        _LOGGER.debug("%s received availability=%s", self.name, available)
         self._log_availability(available)
         self.async_set_updated_data(
             DeyeDeviceData(
@@ -164,6 +186,56 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
             _LOGGER.info("%s is unavailable", self.name)
             self._unavailable_logged = True
 
+    async def _async_check_offline_device(self, _now: datetime) -> None:
+        """Refresh offline status even when state pushes postpone normal polling."""
+        if not self._stopped and not self.data.available:
+            await self.async_request_refresh()
+
+    async def _async_recheck_availability(self) -> None:
+        """Recover a missed MQTT online event using a current cloud response.
+
+        State payloads and Fog property GETs can be cached. Neither they nor a
+        successful MQTT publish prove the device is online. Only the matching
+        device's explicit cloud ``online: true`` can repair a stuck offline flag.
+        Keep real offline devices offline and leave authentication errors to HA.
+        """
+        if self._stopped or self.data.available:
+            return
+        now = monotonic()
+        if now < self._next_availability_recheck:
+            return
+        self._next_availability_recheck = now + _AVAILABILITY_RECHECK_INTERVAL
+        revision = self._availability_revision
+        try:
+            async with asyncio.timeout(_AVAILABILITY_RECHECK_TIMEOUT):
+                devices = await self.device.client.cloud_api.get_device_list()
+        except (DeyeCloudApiCannotConnectError, OSError) as err:
+            if retry_after := _retry_after_from_exception(err):
+                self._next_availability_recheck = max(
+                    self._next_availability_recheck, monotonic() + retry_after
+                )
+            _LOGGER.warning(
+                "Cannot verify %s availability with Deye Cloud (%s); "
+                "keeping the device unavailable",
+                self.name,
+                type(err).__name__,
+            )
+            return
+        # MQTT may have delivered a newer online/offline event during HTTP.
+        if revision != self._availability_revision:
+            return
+        info = next(
+            (info for info in devices if info["device_id"] == self.device.device_id),
+            None,
+        )
+        if info is None or info.get("online") is not True:
+            return
+        _LOGGER.info(
+            "%s is online in Deye Cloud; recovering a missed MQTT online event",
+            self.name,
+        )
+        self.update_device_availability(True)
+
     def sync_reported_state_after_publish(self) -> None:
         """Align reported state with the desired state after a successful publish."""
         self.data = DeyeDeviceData(
@@ -180,10 +252,10 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
         command. Both keep mute-window behavior and wait for MQTT for the
         next payload when ``request_refresh`` returns ``None``.
         """
-        if self.state_update_muted:
-            return self.data
-
         try:
+            await self._async_recheck_availability()
+            if self.state_update_muted:
+                return self.data
             reported_state = await self.device.request_refresh()
         except DeyeCloudApiInvalidAuthError as err:
             raise ConfigEntryAuthFailed from err

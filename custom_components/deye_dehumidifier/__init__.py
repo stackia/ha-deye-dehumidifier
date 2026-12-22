@@ -368,4 +368,4 @@ class DeyeEntity(CoordinatorEntity[DeyeDataUpdateCoordinator]):
     @override
     def available(self) -> bool:
         """Return True if the device is available."""
-        return self.coordinator.data.available
+        return super().available and self.coordinator.data.available
