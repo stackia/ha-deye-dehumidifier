@@ -17,7 +17,7 @@ classifiers = [
     "Topic :: Home Automation",
 ]
 dependencies = [
-    "libdeye==3.0.4",
+    "libdeye==3.1.0",
 ]
 
 [project.urls]

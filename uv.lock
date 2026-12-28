@@ -1165,7 +1165,7 @@ test = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "libdeye", specifier = "==3.0.4" }]
+requires-dist = [{ name = "libdeye", specifier = "==3.1.0" }]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1435,16 +1435,16 @@ wheels = [
 
 [[package]]
 name = "libdeye"
-version = "3.0.4"
+version = "3.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "paho-mqtt" },
     { name = "pyjwt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8c/46/8dd2aeadf2a97d5d2958ee72e84d1e7a2b814530a5bbebb1ca18e034fa7c/libdeye-3.0.4.tar.gz", hash = "sha256:22e5664b5cf5487a9739259b67693a98ef0eb7a42137e4d891697a4df26398f4", size = 845092, upload-time = "2026-09-04T02:46:11.977Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/6b/9735d25082919bc7723f7d5f158cab983b06a3401acbb99ea4367c023d1c/libdeye-3.1.0.tar.gz", hash = "sha256:6cea45bf2ff258f916add5f000cf5d28b65ec02e48c33c50651b425005b5e9c5", size = 852112, upload-time = "2026-12-28T10:34:19.379Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/94/c820c5bc4a24caa52cf2027cd06e0b0a8a5103ac7a8ed0273761377d4178/libdeye-3.0.4-py3-none-any.whl", hash = "sha256:bcdc836f4e1cccf62157431eed5483452e7fd409284157c0c2b680f7264c91d0", size = 31186, upload-time = "2026-09-04T02:46:10.827Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/95/9db1541d10db21c133e8b71c9b66cf50b71b0ad80fc71832eae164fa2d13/libdeye-3.1.0-py3-none-any.whl", hash = "sha256:c1b509fc2e66d95fca8fbd65618ba89b52dfd4c71dd11ab28e155a4424a9baaa", size = 33668, upload-time = "2026-12-28T10:34:18.272Z" },
 ]
 
 [[package]]
