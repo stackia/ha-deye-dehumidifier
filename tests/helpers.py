@@ -92,6 +92,7 @@ def make_coordinator(
     coordinator.data.state = state
     coordinator.data.reported_state = state
     coordinator.data.available = available
+    coordinator.last_update_success = True
     coordinator.device = FakeDeyeDevice(MOCK_DEVICE_INFO)
     coordinator.mute_state_update_for_a_while = MagicMock()
     coordinator.async_update_listeners = MagicMock()
