@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.deye_dehumidifier.const import (
     CONF_AUTH_TOKEN,
     CONF_PASSWORD,
+    CONF_REGION,
     CONF_USERNAME,
     DOMAIN,
 )
@@ -52,6 +53,7 @@ async def test_user_success(
         CONF_USERNAME: MOCK_USERNAME,
         CONF_PASSWORD: MOCK_PASSWORD,
         CONF_AUTH_TOKEN: MOCK_AUTH_TOKEN,
+        CONF_REGION: "china",
     }
     mock_deye_cloud_api.authenticate.assert_awaited_once()
 

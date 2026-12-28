@@ -19,6 +19,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .account import device_identifier
 from .const import DEVICE_LIST_UPDATE_INTERVAL, DOMAIN, is_dehumidifier_product_type
 from .subentries import configured_device_ids
 
@@ -331,14 +332,19 @@ class DeyeDeviceListCoordinator(DataUpdateCoordinator[list[DeyeApiResponseDevice
         if mac is None or self.config_entry is None:
             return
 
+        identifier = device_identifier(self.config_entry, mac)
         device_registry = dr.async_get(self.hass)
         get_by_identifier = getattr(
             device_registry, "async_get_device_by_identifier", None
         )
         if callable(get_by_identifier):
-            device_entry = get_by_identifier((DOMAIN, mac), self.config_entry.entry_id)
+            device_entry = get_by_identifier(
+                (DOMAIN, identifier), self.config_entry.entry_id
+            )
         else:
-            device_entry = device_registry.async_get_device(identifiers={(DOMAIN, mac)})
+            device_entry = device_registry.async_get_device(
+                identifiers={(DOMAIN, identifier)}
+            )
         if device_entry is not None:
             device_registry.async_remove_device(device_entry.id)
             _LOGGER.info("Removed stale dehumidifier %s (%s)", mac, device_id)

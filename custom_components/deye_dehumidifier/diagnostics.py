@@ -11,7 +11,7 @@ from libdeye.cloud_api import (
 )
 from libdeye.device_state import DeyeDeviceState
 
-from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntry
 
@@ -219,7 +219,7 @@ async def async_get_config_entry_diagnostics(
     return async_redact_data(
         {
             "entry": {
-                "title": entry.title,
+                "title": REDACTED,
                 "domain": entry.domain,
                 "entry_id": entry.entry_id,
                 "version": entry.version,

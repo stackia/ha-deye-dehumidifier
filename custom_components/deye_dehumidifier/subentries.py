@@ -4,7 +4,6 @@ from types import MappingProxyType
 
 from libdeye.cloud_api import (
     DeyeApiResponseDeviceInfo,
-    DeyeCloudApi,
     DeyeCloudApiCannotConnectError,
     DeyeCloudApiInvalidAuthError,
 )
@@ -12,15 +11,12 @@ from libdeye.cloud_api import (
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .account import device_identifier, entry_api
 from .const import (
-    CONF_AUTH_TOKEN,
     CONF_DEVICE_ID,
     CONF_MAC,
-    CONF_PASSWORD,
     CONF_PRODUCT_ID,
-    CONF_USERNAME,
     DOMAIN,
     SUBENTRY_TYPE_DEVICE,
     is_dehumidifier_product_type,
@@ -72,12 +68,7 @@ async def async_list_dehumidifier_infos(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> list[DeyeApiResponseDeviceInfo]:
     """Fetch dehumidifier device-list rows for a config entry's account."""
-    cloud_api = DeyeCloudApi(
-        async_get_clientsession(hass),
-        entry.data[CONF_USERNAME],
-        entry.data[CONF_PASSWORD],
-        entry.data.get(CONF_AUTH_TOKEN),
-    )
+    cloud_api = entry_api(hass, entry)
     return [
         info
         for info in await cloud_api.get_device_list()
@@ -93,8 +84,8 @@ def async_link_devices_to_subentries(hass: HomeAssistant, entry: ConfigEntry) ->
     entities = er.async_entries_for_config_entry(ent_reg, entry.entry_id)
 
     for subentry in iter_device_subentries(entry):
-        mac = subentry.data[CONF_MAC]
-        if device := dev_reg.async_get_device(identifiers={(DOMAIN, mac)}):
+        identifier = device_identifier(entry, subentry.data[CONF_MAC])
+        if device := dev_reg.async_get_device(identifiers={(DOMAIN, identifier)}):
             dev_reg.async_update_device(
                 device.id,
                 add_config_entry_id=entry.entry_id,
@@ -104,7 +95,7 @@ def async_link_devices_to_subentries(hass: HomeAssistant, entry: ConfigEntry) ->
             unique_id = getattr(entity_entry, "unique_id", None)
             if not isinstance(unique_id, str):
                 continue
-            if unique_id != mac and not unique_id.startswith(f"{mac}-"):
+            if unique_id != identifier and not unique_id.startswith(f"{identifier}-"):
                 continue
             if entity_entry.config_subentry_id == subentry.subentry_id:
                 continue

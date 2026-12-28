@@ -2,9 +2,10 @@
   "title": "德業除濕機",
   "config": {
     "abort": {
-      "already_configured_account": "帳號已經設定完成",
       "reauth_successful": "重新認證成功",
-      "reconfigure_successful": "重新設定成功"
+      "reconfigure_successful": "重新設定成功",
+      "already_configured": "帳號已經設定完成",
+      "unique_id_mismatch": "登入的帳號與原帳號不符。"
     },
     "error": {
       "cannot_connect": "連線失敗",
@@ -14,22 +15,23 @@
     "step": {
       "reauth_confirm": {
         "title": "重新認證整合",
-        "description": "請重新輸入帳號 {username} 的密碼",
+        "description": "請重新輸入 {app} 帳號 {username} 的密碼。",
         "data": {
           "password": "密碼"
         }
       },
       "reconfigure": {
         "title": "重新設定整合",
-        "description": "請輸入帳號 {username} 的新密碼",
+        "description": "請輸入 {app} 帳號 {username} 的新密碼。",
         "data": {
           "password": "密碼"
         }
       },
       "user": {
-        "description": "請輸入 _德業智能 app_ 的登入憑證",
+        "description": "請選擇註冊帳號時使用的應用程式。德業智能使用手機號碼，Deye Home 使用電子郵件地址。",
         "data": {
-          "username": "手機號碼",
+          "region": "地區",
+          "username": "手機號碼或電子郵件地址",
           "password": "密碼"
         }
       }
@@ -166,6 +168,14 @@
     "mqtt_disconnected": {
       "title": "德業 MQTT 連線已中斷",
       "description": "本整合與德業 MQTT 服務的連線已中斷超過 {minutes} 分鐘。在連線恢復之前，裝置狀態不會更新。\n\n請檢查網路連線和德業雲端服務狀態；如果未能自動恢復，請重新載入此整合。"
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "china": "中國（德業智能）",
+        "international": "國際（Deye Home）"
+      }
     }
   }
 }

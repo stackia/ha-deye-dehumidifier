@@ -2,9 +2,10 @@
   "title": "德业除湿机",
   "config": {
     "abort": {
-      "already_configured_account": "账户已经配置过了",
       "reauth_successful": "重新认证成功",
-      "reconfigure_successful": "重新配置成功"
+      "reconfigure_successful": "重新配置成功",
+      "already_configured": "账户已经配置过了",
+      "unique_id_mismatch": "登录的账号与原账号不一致。"
     },
     "error": {
       "cannot_connect": "连接失败",
@@ -14,22 +15,23 @@
     "step": {
       "reauth_confirm": {
         "title": "使集成重新进行身份认证",
-        "description": "请重新输入账号 {username} 的密码",
+        "description": "请重新输入 {app} 账号 {username} 的密码。",
         "data": {
           "password": "密码"
         }
       },
       "reconfigure": {
         "title": "重新配置集成",
-        "description": "请输入账号 {username} 的新密码",
+        "description": "请输入 {app} 账号 {username} 的新密码。",
         "data": {
           "password": "密码"
         }
       },
       "user": {
-        "description": "请输入 _德业智能 app_ 的登录凭据",
+        "description": "请选择注册账号时使用的应用。德业智能使用手机号，Deye Home 使用电子邮箱。",
         "data": {
-          "username": "手机号",
+          "region": "地区",
+          "username": "手机号或电子邮箱",
           "password": "密码"
         }
       }
@@ -166,6 +168,14 @@
     "mqtt_disconnected": {
       "title": "德业 MQTT 连接已断开",
       "description": "本集成与德业 MQTT 服务的连接已断开超过 {minutes} 分钟。在连接恢复之前，设备状态不会更新。\n\n请检查网络连接和德业云服务状态；如果未能自动恢复，请重新加载此集成。"
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "china": "中国（德业智能）",
+        "international": "国际（Deye Home）"
+      }
     }
   }
 }

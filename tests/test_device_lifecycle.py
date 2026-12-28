@@ -76,6 +76,7 @@ def test_async_remove_config_entry_device_when_gone() -> None:
     hass = MagicMock()
     entry = SimpleNamespace(
         entry_id="entry-1",
+        data={},
         runtime_data=SimpleNamespace(device_list=[_device_info("dev-1", "aa:bb")]),
     )
     device_entry = SimpleNamespace(identifiers={(DOMAIN, "missing-mac")})
@@ -88,6 +89,7 @@ def test_async_remove_config_entry_device_when_present() -> None:
     hass = MagicMock()
     entry = SimpleNamespace(
         entry_id="entry-1",
+        data={},
         runtime_data=SimpleNamespace(device_list=[_device_info("dev-1", "aa:bb")]),
     )
     device_entry = SimpleNamespace(identifiers={(DOMAIN, "aa:bb")})
@@ -108,6 +110,7 @@ def _make_list_coordinator(*configured_ids: str) -> DeyeDeviceListCoordinator:
     hass = MagicMock()
     entry = MagicMock()
     entry.entry_id = "entry-1"
+    entry.data = {}
     entry.subentries = {
         f"sub-{device_id}": SimpleNamespace(
             subentry_type=SUBENTRY_TYPE_DEVICE,
@@ -363,7 +366,7 @@ def test_link_skips_entities_without_unique_id() -> None:
         title="Basement",
         subentry_id="sub-1",
     )
-    entry = SimpleNamespace(subentries={"sub-1": subentry}, entry_id="entry-1")
+    entry = SimpleNamespace(data={}, subentries={"sub-1": subentry}, entry_id="entry-1")
     entity_entry = SimpleNamespace(unique_id=None, entity_id="sensor.x")
     dev_reg = MagicMock()
     dev_reg.async_get_device.return_value = None

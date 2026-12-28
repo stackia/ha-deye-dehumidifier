@@ -51,3 +51,22 @@ To develop against a local checkout of `libdeye`:
 ```sh
 uv add --editable ../libdeye
 ```
+
+### Testing regional accounts before release
+
+Keep the locked dependencies and override only the library source for development.
+From this worktree, point `LIBDEYE_SRC` at the revised checkout's `src` directory.
+
+```sh
+uv sync --locked
+export LIBDEYE_SRC=/path/to/libdeye/src
+PYTHONPATH="$LIBDEYE_SRC" uv run --no-sync python -c 'from libdeye import DeyeRegion; print(list(DeyeRegion))'
+PYTHONPATH="$LIBDEYE_SRC" uv run --no-sync python -m pytest
+MYPYPATH="$LIBDEYE_SRC" PYTHONPATH="$LIBDEYE_SRC" uv run --no-sync mypy .
+PYTHONPATH="$LIBDEYE_SRC" uv run --no-sync pylint custom_components scripts tests
+```
+
+Before releasing international support, update the exact `libdeye` pins in
+`pyproject.toml` and `manifest.json` together to the published regional version,
+regenerate `uv.lock`, and rerun the checks without overrides, including
+`uv run python scripts/check_versions.py`.
