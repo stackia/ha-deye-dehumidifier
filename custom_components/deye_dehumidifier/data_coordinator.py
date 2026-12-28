@@ -1,9 +1,13 @@
 """Data update coordinator for Deye dehumidifier devices."""
 
+import asyncio
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 from typing import NamedTuple, override
 
+from aiohttp import ClientError
+from aiohttp.helpers import parse_http_date
 from libdeye.client import DeyeClient, DeyeDevice
 from libdeye.cloud_api import (
     DeyeApiResponseDeviceInfo,
@@ -18,6 +22,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .const import DEVICE_LIST_UPDATE_INTERVAL, DOMAIN, is_dehumidifier_product_type
 from .subentries import configured_device_ids
@@ -26,9 +31,14 @@ _LOGGER = logging.getLogger(__name__)
 
 _HTTP_TOO_MANY_REQUESTS = 429
 _DEFAULT_RATE_LIMIT_RETRY_AFTER = 60.0
+_MAX_RATE_LIMIT_RETRY_AFTER = timedelta(days=1).total_seconds()
+_REQUEST_TIMEOUT = 10
+_STATE_UPDATE_INTERVAL = timedelta(seconds=30)
 
 
-def _retry_after_from_exception(err: BaseException) -> float | None:
+def _retry_after_from_exception(
+    err: BaseException, interval: timedelta
+) -> float | None:
     """Return a backoff in seconds when a rate-limit (HTTP 429) is detected."""
     seen: set[int] = set()
     current: BaseException | None = err
@@ -42,12 +52,16 @@ def _retry_after_from_exception(err: BaseException) -> float | None:
             retry_after = None
             if headers is not None:
                 retry_after = headers.get("Retry-After") or headers.get("retry-after")
-            if retry_after is not None:
-                try:
-                    return max(float(retry_after), 0.0)
-                except TypeError, ValueError:
-                    pass
-            return _DEFAULT_RATE_LIMIT_RETRY_AFTER
+            delay = _DEFAULT_RATE_LIMIT_RETRY_AFTER
+            if isinstance(retry_after, str):
+                if retry_after.isdecimal():
+                    delay = float(retry_after)
+                elif retry_at := parse_http_date(retry_after):
+                    delay = (retry_at - dt_util.utcnow()).total_seconds()
+            # HA replaces the normal interval with retry_after, even if shorter.
+            return min(
+                max(delay, interval.total_seconds()), _MAX_RATE_LIMIT_RETRY_AFTER
+            )
         current = current.__cause__ or current.__context__
     return None
 
@@ -58,6 +72,16 @@ class DeyeDeviceData(NamedTuple):
     reported_state: DeyeDeviceState
     state: DeyeDeviceState
     available: bool
+
+
+@dataclass
+class _AvailabilityCheck:
+    """One account poll's evidence, invalidated by any MQTT availability event."""
+
+    mac: str
+    online: bool = False
+    refresh_succeeded: bool = False
+    state_received: bool = False
 
 
 class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
@@ -75,13 +99,15 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
             _LOGGER,
             config_entry=config_entry,
             name=f"{device.name} ({device.device_id})",
-            update_interval=timedelta(seconds=30),
+            update_interval=_STATE_UPDATE_INTERVAL,
             always_update=False,
         )
         self.device = device
         self.state_update_muted: CALLBACK_TYPE | None = None
         self._unsubscribers: list[CALLBACK_TYPE] = []
         self._unavailable_logged = False
+        self._check: _AvailabilityCheck | None = None
+        self._retrying = False
 
     @override
     async def _async_setup(self) -> None:
@@ -132,26 +158,45 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
 
     def update_device_state(self, state: DeyeDeviceState) -> None:
         """Will be called when received new DeyeDeviceState."""
-        if self.state_update_muted:
+        if self.state_update_muted or self._shutdown_requested:
             return
-        self.async_set_updated_data(
-            DeyeDeviceData(
-                reported_state=state,
-                state=state.copy(),
-                available=self.data.available,
-            )
+        data = DeyeDeviceData(
+            reported_state=state,
+            state=state.copy(),
+            available=self.data.available,
         )
+        if check := self._check:
+            check.state_received = True
+            if check.refresh_succeeded:
+                data = self._recovered(data)
+        if data.available and self.last_update_success:
+            self.async_set_updated_data(data)
+            return
+        # A push must not postpone a recovery poll or clear its failure/backoff.
+        self.data = data
+        self.async_update_listeners()
 
     def update_device_availability(self, available: bool) -> None:
         """Will be called when received device availability change."""
+        if self._shutdown_requested:
+            return
+        # Even a repeated offline event supersedes an in-flight list request.
+        self._check = None
         self._log_availability(available)
-        self.async_set_updated_data(
-            DeyeDeviceData(
-                reported_state=self.data.reported_state,
-                state=self.data.state,
-                available=available,
-            )
-        )
+        self.data = self.data._replace(available=available)
+        self.async_update_listeners()
+
+    def begin_availability_check(self) -> _AvailabilityCheck:
+        """Discard stale evidence before fetching the next device list."""
+        self._check = _AvailabilityCheck(self.device.info["mac"])
+        return self._check
+
+    def _recovered(self, data: DeyeDeviceData) -> DeyeDeviceData:
+        """Keep the subscribed wrapper and HA in sync without an interim push."""
+        self._check = None
+        self.device.available = True
+        self._log_availability(True)
+        return data._replace(available=True)
 
     def _log_availability(self, available: bool) -> None:
         """Log once when a device becomes unavailable, and once when it recovers."""
@@ -173,6 +218,13 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
         )
 
     @override
+    @callback
+    def _async_refresh_finished(self) -> None:
+        """Notify listeners of a failed retry, which HA otherwise suppresses."""
+        if self._retrying and not self.last_update_success:
+            self.async_update_listeners()
+
+    @override
     async def _async_update_data(self) -> DeyeDeviceData:
         """Poll device state. Some Deye devices have a long heartbeat period.
 
@@ -180,26 +232,44 @@ class DeyeDataUpdateCoordinator(DataUpdateCoordinator[DeyeDeviceData]):
         command. Both keep mute-window behavior and wait for MQTT for the
         next payload when ``request_refresh`` returns ``None``.
         """
+        self._retrying = not self.last_update_success
         if self.state_update_muted:
+            if self._retrying:
+                raise UpdateFailed("State refresh deferred while a command is pending")
             return self.data
 
+        previous = self.data
+        check = self._check if self._check and self._check.online else None
+        if check:
+            check.refresh_succeeded = check.state_received = False
         try:
-            reported_state = await self.device.request_refresh()
+            async with asyncio.timeout(_REQUEST_TIMEOUT):
+                reported_state = await self.device.request_refresh()
         except DeyeCloudApiInvalidAuthError as err:
             raise ConfigEntryAuthFailed from err
-        except (DeyeCloudApiCannotConnectError, OSError) as err:
+        except (DeyeCloudApiCannotConnectError, ClientError, OSError) as err:
             raise UpdateFailed(
                 f"Error communicating with {self.name}: {err}",
-                retry_after=_retry_after_from_exception(err),
+                retry_after=_retry_after_from_exception(err, _STATE_UPDATE_INTERVAL),
             ) from err
 
-        if reported_state is None:
+        if self._shutdown_requested or self.state_update_muted:
             return self.data
-        return DeyeDeviceData(
-            reported_state=reported_state,
-            state=reported_state.copy(),
-            available=self.data.available,
-        )
+        data = self.data
+        if data is not previous:
+            # Keep a newer MQTT report or a command completed during the poll.
+            reported_state = None
+        if reported_state is not None:
+            data = data._replace(
+                reported_state=reported_state, state=reported_state.copy()
+            )
+        if check and check is self._check:
+            # request_refresh can just queue a query. Its MQTT reply may
+            # arrive before the request finishes, or on a later loop turn.
+            if reported_state is not None or check.state_received:
+                return self._recovered(data)
+            check.refresh_succeeded = True
+        return data
 
 
 class DeyeDeviceListCoordinator(DataUpdateCoordinator[list[DeyeApiResponseDeviceInfo]]):
@@ -230,20 +300,59 @@ class DeyeDeviceListCoordinator(DataUpdateCoordinator[list[DeyeApiResponseDevice
     @override
     async def _async_update_data(self) -> list[DeyeApiResponseDeviceInfo]:
         """Fetch the cloud device list and add or remove local devices."""
+        checks = {
+            device_id: coordinator.begin_availability_check()
+            for device_id, coordinator in self.coordinator_map.items()
+            if not coordinator.data.available
+        }
         try:
-            devices = [
-                device
-                for device in await self._client.list_devices()
-                if is_dehumidifier_product_type(device.info["product_type"])
-            ]
+            async with asyncio.timeout(_REQUEST_TIMEOUT):
+                account_devices = await self._client.list_devices()
+            devices = self._dehumidifiers(account_devices)
         except DeyeCloudApiInvalidAuthError as err:
             raise ConfigEntryAuthFailed from err
-        except DeyeCloudApiCannotConnectError as err:
-            raise UpdateFailed("Cannot connect to Deye Cloud") from err
+        except (DeyeCloudApiCannotConnectError, ClientError, OSError) as err:
+            raise UpdateFailed(
+                "Cannot connect to Deye Cloud",
+                retry_after=_retry_after_from_exception(
+                    err, DEVICE_LIST_UPDATE_INTERVAL
+                ),
+            ) from err
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as err:
+            raise UpdateFailed("Invalid Deye device list") from err
 
+        if self._shutdown_requested:
+            return self.data
+        for device in devices:
+            if check := checks.get(device.device_id):
+                check.online = (
+                    device.info.get("online") is True
+                    and device.info.get("mac") == check.mac
+                )
         self._last_devices = devices
         await self._async_sync_devices(devices)
         return list(self.device_list)
+
+    @staticmethod
+    def _dehumidifiers(devices: list[DeyeDevice]) -> list[DeyeDevice]:
+        """Reject ambiguous identities before changing any existing devices."""
+        if not isinstance(devices, list):
+            raise UpdateFailed("Invalid Deye device list")
+        by_id: dict[str, DeyeDevice] = {}
+        for device in devices:
+            if not is_dehumidifier_product_type(device.info["product_type"]):
+                continue
+            device_id = device.info["device_id"]
+            if (
+                not isinstance(device_id, str)
+                or not device_id
+                or device_id != device.device_id
+                or device_id in by_id
+                or not device.info.get("mac")
+            ):
+                raise UpdateFailed("Invalid or duplicate Deye device identity")
+            by_id[device_id] = device
+        return list(by_id.values())
 
     async def async_sync_configured_devices(self) -> None:
         """Create coordinators for subentries using the last successful list."""
