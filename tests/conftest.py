@@ -21,7 +21,7 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 def mock_deye_cloud_api() -> Generator[MagicMock]:
     """Patch DeyeCloudApi used by config flow so tests never hit Deye Cloud."""
     with patch(
-        "custom_components.deye_dehumidifier.config_flow.DeyeCloudApi",
+        "custom_components.deye_dehumidifier.account.DeyeCloudApi",
         autospec=True,
     ) as mock_cls:
         api = mock_cls.return_value
@@ -37,7 +37,7 @@ def mock_libdeye() -> Generator[tuple[MagicMock, FakeDeyeDevice]]:
     device = FakeDeyeDevice(MOCK_DEVICE_INFO)
     with (
         patch(
-            "custom_components.deye_dehumidifier.DeyeCloudApi",
+            "custom_components.deye_dehumidifier.account.DeyeCloudApi",
             autospec=True,
         ) as mock_api_cls,
         patch(

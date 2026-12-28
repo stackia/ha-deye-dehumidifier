@@ -2,9 +2,10 @@
   "title": "Deye Desumidificador",
   "config": {
     "abort": {
-      "already_configured_account": "Conta já configurada",
       "reauth_successful": "A reautenticação bem efetuada",
-      "reconfigure_successful": "A reconfiguração foi efetuada com sucesso"
+      "reconfigure_successful": "A reconfiguração foi efetuada com sucesso",
+      "already_configured": "Conta já configurada",
+      "unique_id_mismatch": "As credenciais pertencem a outra conta."
     },
     "error": {
       "cannot_connect": "Falha na ligação",
@@ -14,22 +15,23 @@
     "step": {
       "reauth_confirm": {
         "title": "Reutanticação na integração",
-        "description": "Inserir a senha para o utilizador: {username}",
+        "description": "Volte a introduzir a palavra-passe de {username} na aplicação {app}.",
         "data": {
           "password": "Senha"
         }
       },
       "reconfigure": {
         "title": "Reconfigurar integração",
-        "description": "Inserir a nova senha para o utilizador: {username}",
+        "description": "Introduza a nova palavra-passe de {username} na aplicação {app}.",
         "data": {
           "password": "Senha"
         }
       },
       "user": {
-        "description": "Por favor, insira suas credenciais de login do aplicativo _Deye Smart_",
+        "description": "Escolha a aplicação em que se registou. Use o número de telefone para Deye Smart ou o e-mail para Deye Home.",
         "data": {
-          "username": "Número de telefone",
+          "region": "Região",
+          "username": "Número de telefone ou e-mail",
           "password": "Senha"
         }
       }
@@ -166,6 +168,14 @@
     "mqtt_disconnected": {
       "title": "Ligação MQTT Deye perdida",
       "description": "Esta integração está desligada do serviço MQTT da Deye há mais de {minutes} minutos. O estado do dispositivo não será atualizado até a ligação ser restabelecida.\n\nVerifique a ligação à Internet e o estado da nuvem Deye e, se não recuperar automaticamente, recarregue a integração."
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "china": "China (Deye Smart)",
+        "international": "Internacional (Deye Home)"
+      }
     }
   }
 }

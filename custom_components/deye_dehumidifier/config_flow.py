@@ -6,7 +6,6 @@ from typing import Any, override
 
 from libdeye.cloud_api import (
     DeyeApiResponseDeviceInfo,
-    DeyeCloudApi,
     DeyeCloudApiCannotConnectError,
     DeyeCloudApiInvalidAuthError,
 )
@@ -20,17 +19,18 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
 )
 
+from .account import CHINA, REGIONS, account_api, account_region, regional_id
 from .const import (
     CONF_AUTH_TOKEN,
     CONF_DEVICE_ID,
     CONF_PASSWORD,
+    CONF_REGION,
     CONF_USERNAME,
     DOMAIN,
     SUBENTRY_TYPE_DEVICE,
@@ -45,6 +45,9 @@ _LOGGER = logging.getLogger(__name__)
 
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
+        vol.Required(CONF_REGION, default=CHINA): SelectSelector(
+            SelectSelectorConfig(options=REGIONS, translation_key="region")
+        ),
         vol.Required(CONF_USERNAME): str,
         vol.Required(CONF_PASSWORD): str,
     }
@@ -60,17 +63,17 @@ async def validate_input(
     errors: dict[str, str] = {}
 
     try:
-        cloud_api = DeyeCloudApi(
-            async_get_clientsession(hass),
-            user_input[CONF_USERNAME],
-            user_input[CONF_PASSWORD],
-        )
+        region = account_region(user_input)
+        cloud_api = account_api(hass, user_input)
         await cloud_api.authenticate()
-        user_input[CONF_AUTH_TOKEN] = cloud_api.auth_token
+        if not cloud_api.user_id or not cloud_api.auth_token:
+            return {"errors": {"base": "invalid_auth"}}
+        username = user_input[CONF_USERNAME]
         return {
-            "title": user_input[CONF_USERNAME],
-            "unique_id": cloud_api.user_id,
-            "data": user_input | {CONF_AUTH_TOKEN: cloud_api.auth_token},
+            "title": username if region == CHINA else f"{username} (Deye Home)",
+            "unique_id": regional_id(region, cloud_api.user_id),
+            "data": user_input
+            | {CONF_REGION: region, CONF_AUTH_TOKEN: cloud_api.auth_token},
         }
     except DeyeCloudApiCannotConnectError:
         errors["base"] = "cannot_connect"
@@ -117,7 +120,8 @@ class ConfigFlow(ConfigFlowBase, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
-                STEP_USER_DATA_SCHEMA, user_input
+                STEP_USER_DATA_SCHEMA,
+                {k: v for k, v in (user_input or {}).items() if k != CONF_PASSWORD},
             ),
             errors=errors,
         )
@@ -132,63 +136,50 @@ class ConfigFlow(ConfigFlowBase, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Dialog that informs the user that reauth is required."""
-        reauth_entry = self._get_reauth_entry()
-        username = reauth_entry.data[CONF_USERNAME]
-        if user_input is None:
-            return self.async_show_form(
-                step_id="reauth_confirm",
-                data_schema=STEP_REAUTH_DATA_SCHEMA,
-                description_placeholders={"username": username},
-            )
-        user_input = {**user_input, CONF_USERNAME: username}
-        result = await validate_input(self.hass, user_input)
-        if "errors" in result:
-            return self.async_show_form(
-                step_id="reauth_confirm",
-                data_schema=self.add_suggested_values_to_schema(
-                    STEP_REAUTH_DATA_SCHEMA, user_input
-                ),
-                errors=result["errors"],
-                description_placeholders={"username": username},
-            )
-
-        return self.async_update_reload_and_abort(
-            reauth_entry,
-            data_updates={
-                CONF_PASSWORD: result["data"][CONF_PASSWORD],
-                CONF_AUTH_TOKEN: result["data"][CONF_AUTH_TOKEN],
-            },
+        return await self._async_update_credentials(
+            self._get_reauth_entry(), "reauth_confirm", user_input
         )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle a reconfiguration flow initialized by the user."""
-        reconfigure_entry = self._get_reconfigure_entry()
-        username = reconfigure_entry.data[CONF_USERNAME]
-        if user_input is None:
-            return self.async_show_form(
-                step_id="reconfigure",
-                data_schema=STEP_REAUTH_DATA_SCHEMA,
-                description_placeholders={"username": username},
-            )
-        user_input = {**user_input, CONF_USERNAME: username}
-        result = await validate_input(self.hass, user_input)
-        if "errors" in result:
-            return self.async_show_form(
-                step_id="reconfigure",
-                data_schema=self.add_suggested_values_to_schema(
-                    STEP_REAUTH_DATA_SCHEMA, user_input
-                ),
-                errors=result["errors"],
-                description_placeholders={"username": username},
-            )
+        """Change the password while preserving the account and region."""
+        return await self._async_update_credentials(
+            self._get_reconfigure_entry(), "reconfigure", user_input
+        )
 
-        return self.async_update_reload_and_abort(
-            reconfigure_entry,
-            data_updates={
-                CONF_PASSWORD: result["data"][CONF_PASSWORD],
-                CONF_AUTH_TOKEN: result["data"][CONF_AUTH_TOKEN],
+    async def _async_update_credentials(
+        self, entry: ConfigEntry, step_id: str, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """Keep credentials and existing device subentries bound to one account."""
+        username = entry.data[CONF_USERNAME]
+        region = account_region(entry.data)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            result = await validate_input(
+                self.hass,
+                {
+                    CONF_USERNAME: username,
+                    CONF_REGION: region,
+                    CONF_PASSWORD: user_input[CONF_PASSWORD],
+                },
+            )
+            if "errors" not in result:
+                await self.async_set_unique_id(result["unique_id"])
+                if entry.unique_id is not None:
+                    self._abort_if_unique_id_mismatch()
+                return self.async_update_reload_and_abort(
+                    entry, data_updates=result["data"]
+                )
+            errors = result["errors"]
+
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=STEP_REAUTH_DATA_SCHEMA,
+            errors=errors,
+            description_placeholders={
+                "username": username,
+                "app": "Deye Smart" if region == CHINA else "Deye Home",
             },
         )
 

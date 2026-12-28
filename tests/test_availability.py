@@ -71,7 +71,7 @@ async def test_one_account_poll_recovers_subscribed_devices(
     other = {**MOCK_DEVICE_INFO, "device_id": "device-2", "mac": "112233445566"}
     mqtt = MagicMock(spec=DeyeClassicMqttClient)
     with (
-        patch("custom_components.deye_dehumidifier.DeyeCloudApi") as cloud,
+        patch("custom_components.deye_dehumidifier.account.DeyeCloudApi") as cloud,
         patch.object(DeyeClient, "mqtt_for", return_value=mqtt),
     ):
         get_list = cloud.return_value.get_device_list = AsyncMock(

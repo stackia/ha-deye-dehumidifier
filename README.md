@@ -12,7 +12,11 @@ You can install using [HACS](https://hacs.xyz/).
 
 1. Make sure you have correctly installed HACS.
 2. Search `Deye Dehumidifier` in HACS.
-3. Setup the integration by typing your username (phone number) and password of the Deye app.
+3. Choose the region for the app where you registered. **China (Deye Smart)** uses your phone number and password. **International (Deye Home)** uses your email and password.
+
+Existing accounts default to China and keep their IDs. Reauthentication and reconfiguration use the saved region. Add a separate account to use another region.
+
+International account support is experimental and uses the regional API introduced in `libdeye` 3.1.0. A user reported that the library smoke check passed login, forced token refresh and device listing on a live international account with zero devices. Home Assistant setup was tested offline. Device compatibility (including A10), MQTT and control remain unverified with real international devices.
 
 ![hacs-guide](https://raw.githubusercontent.com/stackia/ha-deye-dehumidifier/main/hacs-guide.png)
 

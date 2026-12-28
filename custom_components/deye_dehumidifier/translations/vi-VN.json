@@ -2,9 +2,10 @@
   "title": "Máy hút ẩm Deye (德业)",
   "config": {
     "abort": {
-      "already_configured_account": "Tài khoản đã được cấu hình",
       "reauth_successful": "Xác thực lại thành công",
-      "reconfigure_successful": "Cấu hình lại thành công"
+      "reconfigure_successful": "Cấu hình lại thành công",
+      "already_configured": "Tài khoản đã được cấu hình",
+      "unique_id_mismatch": "Thông tin đăng nhập thuộc về một tài khoản khác."
     },
     "error": {
       "cannot_connect": "Không thể kết nối",
@@ -14,22 +15,23 @@
     "step": {
       "reauth_confirm": {
         "title": "Xác thực lại tích hợp",
-        "description": "Vui lòng nhập lại mật khẩu cho tài khoản {username}",
+        "description": "Vui lòng nhập lại mật khẩu {app} cho tài khoản {username}.",
         "data": {
           "password": "Mật khẩu"
         }
       },
       "reconfigure": {
         "title": "Cấu hình lại tích hợp",
-        "description": "Vui lòng nhập mật khẩu mới cho tài khoản {username}",
+        "description": "Vui lòng nhập mật khẩu {app} mới cho tài khoản {username}.",
         "data": {
           "password": "Mật khẩu"
         }
       },
       "user": {
-        "description": "Vui lòng nhập thông tin đăng nhập cho ứng dụng _Deye Smart (德业智能)_",
+        "description": "Chọn ứng dụng bạn đã dùng để đăng ký. Dùng số điện thoại cho Deye Smart hoặc email cho Deye Home.",
         "data": {
-          "username": "Số điện thoại",
+          "region": "Khu vực",
+          "username": "Số điện thoại hoặc email",
           "password": "Mật khẩu"
         }
       }
@@ -166,6 +168,14 @@
     "mqtt_disconnected": {
       "title": "Mất kết nối MQTT Deye",
       "description": "Tích hợp đã mất kết nối với dịch vụ MQTT của Deye hơn {minutes} phút. Trạng thái thiết bị sẽ không cập nhật cho đến khi kết nối được khôi phục.\n\nHãy kiểm tra kết nối Internet và trạng thái Deye cloud, rồi tải lại tích hợp nếu không tự phục hồi."
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "china": "Trung Quốc (Deye Smart)",
+        "international": "Quốc tế (Deye Home)"
+      }
     }
   }
 }

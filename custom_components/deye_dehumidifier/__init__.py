@@ -8,7 +8,6 @@ from typing import Any, TypeVar, override
 from libdeye.client import DeyeClient
 from libdeye.cloud_api import (
     DeyeApiResponseDeviceInfo,
-    DeyeCloudApi,
     DeyeCloudApiCannotConnectError,
     DeyeCloudApiInvalidAuthError,
 )
@@ -22,20 +21,13 @@ from homeassistant.exceptions import (
     HomeAssistantError,
 )
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import ssl
 
-from .const import (
-    CONF_AUTH_TOKEN,
-    CONF_PASSWORD,
-    CONF_USERNAME,
-    DOMAIN,
-    MANUFACTURER,
-    is_known_dehumidifier_identifier,
-)
+from .account import device_identifier, entry_api
+from .const import DOMAIN, MANUFACTURER, is_known_dehumidifier_identifier
 from .data_coordinator import DeyeDataUpdateCoordinator, DeyeDeviceListCoordinator
 from .issues import (
     MqttDisconnectMonitor,
@@ -105,18 +97,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeyeConfigEntry) -> bool
     are created only for configured devices that are still on the account.
     """
 
-    def on_auth_token_refreshed(auth_token: str) -> None:
-        hass.config_entries.async_update_entry(
-            entry, data=entry.data | {CONF_AUTH_TOKEN: auth_token}
-        )
-
-    cloud_api = DeyeCloudApi(
-        async_get_clientsession(hass),
-        entry.data[CONF_USERNAME],
-        entry.data[CONF_PASSWORD],
-        entry.data[CONF_AUTH_TOKEN],
-    )
-    cloud_api.on_auth_token_refreshed = on_auth_token_refreshed
+    try:
+        cloud_api = entry_api(hass, entry)
+    except DeyeCloudApiInvalidAuthError as err:
+        raise ConfigEntryAuthFailed from err
     client = DeyeClient(cloud_api, ssl.get_default_context())
     coordinator_map: dict[str, DeyeDataUpdateCoordinator] = {}
     device_list: list[DeyeApiResponseDeviceInfo] = []
@@ -141,7 +125,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeyeConfigEntry) -> bool
             _LOGGER.debug(
                 "Created %s dehumidifier subentries for %s",
                 len(created),
-                entry.title,
+                entry.entry_id,
             )
             try:
                 await device_list_coordinator.async_sync_configured_devices()
@@ -213,7 +197,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.debug(
             "Migrated %s dehumidifier subentries for %s",
             len(created),
-            entry.title,
+            entry.entry_id,
         )
 
     _LOGGER.debug(
@@ -246,7 +230,9 @@ async def async_remove_config_entry_device(
     data = getattr(entry, "runtime_data", None)
     if data is None:
         return True
-    current_macs = {device["mac"] for device in data.device_list}
+    current_macs = {
+        device_identifier(entry, device["mac"]) for device in data.device_list
+    }
     return not is_known_dehumidifier_identifier(device_entry.identifiers, current_macs)
 
 
@@ -317,9 +303,11 @@ class DeyeEntity(CoordinatorEntity[DeyeDataUpdateCoordinator]):
         super().__init__(coordinator)
         self._device = device
         self._attr_has_entity_name = True
-        self._attr_unique_id = self._device["mac"]
+        self._attr_unique_id = device_identifier(
+            coordinator.config_entry, self._device["mac"]
+        )
         device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._device["mac"])},
+            identifiers={(DOMAIN, self._attr_unique_id)},
             model=self._device["product_name"],
             model_id=self._device["product_id"],
             serial_number=self._device["mac"],

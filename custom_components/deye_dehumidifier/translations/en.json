@@ -2,9 +2,10 @@
   "title": "Deye Dehumidifier",
   "config": {
     "abort": {
-      "already_configured_account": "Account is already configured",
       "reauth_successful": "Re-authentication was successful",
-      "reconfigure_successful": "Re-configuration was successful"
+      "reconfigure_successful": "Re-configuration was successful",
+      "already_configured": "Account is already configured",
+      "unique_id_mismatch": "The credentials belong to a different account."
     },
     "error": {
       "cannot_connect": "Failed to connect",
@@ -14,22 +15,23 @@
     "step": {
       "reauth_confirm": {
         "title": "Reauthenticate Integration",
-        "description": "Please reenter the password for: {username}",
+        "description": "Reenter the {app} password for {username}.",
         "data": {
           "password": "Password"
         }
       },
       "reconfigure": {
         "title": "Reconfigure Integration",
-        "description": "Please enter the new password for: {username}",
+        "description": "Enter the new {app} password for {username}.",
         "data": {
           "password": "Password"
         }
       },
       "user": {
-        "description": "Please enter your login credentials of the _Deye Smart_ app",
+        "description": "Choose the app you registered with. Use your phone number for Deye Smart or your email for Deye Home.",
         "data": {
-          "username": "Phone Number",
+          "region": "Region",
+          "username": "Phone number or email",
           "password": "Password"
         }
       }
@@ -166,6 +168,14 @@
     "mqtt_disconnected": {
       "title": "Deye MQTT connection lost",
       "description": "This integration has been disconnected from Deye's MQTT service for more than {minutes} minutes. Device state will not update until the connection is restored.\n\nCheck your internet connection and Deye cloud status, then reload the integration if it does not recover on its own."
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "china": "China (Deye Smart)",
+        "international": "International (Deye Home)"
+      }
     }
   }
 }
