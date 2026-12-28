@@ -16,7 +16,7 @@ You can install using [HACS](https://hacs.xyz/).
 
 Existing accounts default to China and keep their IDs. Reauthentication and reconfiguration use the saved region. Add a separate account to use another region.
 
-International support is experimental and requires a regional build of `libdeye`. The current 3.0.4 dependency offers only China. A user reported that the library smoke check passed login, forced token refresh and device listing on a live international account with zero devices. Home Assistant setup was tested offline. Device compatibility (including A10), MQTT and control remain unverified with real international devices.
+International account support is experimental and uses the regional API introduced in `libdeye` 3.1.0. A user reported that the library smoke check passed login, forced token refresh and device listing on a live international account with zero devices. Home Assistant setup was tested offline. Device compatibility (including A10), MQTT and control remain unverified with real international devices.
 
 ![hacs-guide](https://raw.githubusercontent.com/stackia/ha-deye-dehumidifier/main/hacs-guide.png)
 

@@ -13,7 +13,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import CONF_AUTH_TOKEN, CONF_PASSWORD, CONF_REGION, CONF_USERNAME
 
-# Keep the currently pinned, China-only libdeye usable until the regional release.
+# Older libdeye versions without DeyeRegion support only China.
 _REGION_TYPE = getattr(libdeye, "DeyeRegion", None)
 CHINA = "china"
 REGIONS = (
